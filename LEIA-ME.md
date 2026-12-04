@@ -14,7 +14,11 @@ Sem login, qualquer pessoa com o link vê o mapa, o número sugerido e o número
    - No SQL Editor, rode `sql/02_cadastrar_fiscal.sql` trocando o e-mail e o nome. Deixe `admin` como `true` para você.
 5. Em **Project Settings > API**, copie a **Project URL** e a chave **anon public**.
 
-Para cada colega, repita o passo 4 com `admin = false`. Para tirar o acesso de alguém, apague o usuário em Authentication > Users.
+Depois rode também `sql/03_cadastro_pelo_site.sql` e, em **Authentication > Sign In / Providers**:
+- ligue **Allow new users to sign up**;
+- em **Email**, desligue **Confirm email**.
+
+A partir daí os colegas se cadastram pelo próprio site (botão **Cadastre-se** na página inicial: nome, matrícula e senha). O cadastro fica pendente até você autorizar em **Autorizar fiscais**, na página inicial. Ali também dá para recusar ou retirar o acesso. Fiscais entram com matrícula e senha; você entra com o e-mail.
 
 ## 2. Configurar a página
 

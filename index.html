@@ -38,7 +38,8 @@ body{background:var(--bg);color:var(--ink);font:16px/1.45 var(--txt);overflow:hi
 .brand small{display:none}
 #hb{background:none;border:0;color:#fff;font:700 28px/1 var(--cond);width:34px;height:44px;cursor:pointer}
 .bn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-@media(max-width:520px){.brand{max-width:50vw}}
+@media(max-width:520px){.brand{max-width:33vw;font-size:14px;padding-right:8px}#acc{max-width:28vw;padding:0 10px;font-size:15px}#info{width:40px}.top{gap:6px}}
+.sbox{min-width:96px}
 .sbox{flex:1;position:relative;max-width:460px}
 #q{width:100%;height:48px;border-radius:6px;border:1px solid var(--edge);background:var(--panel);color:var(--ink);font:600 16px var(--cond);letter-spacing:.3px;padding:0 14px}
 #q::placeholder{color:var(--mut);font-weight:600}
@@ -129,6 +130,18 @@ dialog .err{color:#b3261e;font-size:14px;min-height:20px;margin-top:8px}
 #hl .hs .hr b{color:var(--ok)}
 #home footer{margin-top:22px;color:var(--mut);font-size:14px}
 @media(min-width:900px){.card{left:auto;right:16px;bottom:16px;top:78px;width:390px;border-radius:12px;transform:translateX(120%);max-height:none}.card.on{transform:none}#gps,#sat{right:420px}.card:not(.on)~#gps{right:12px}}
+dialog.wide{width:min(94vw,560px)}
+#ibody{font-size:16px;line-height:1.5}#ibody li{margin:6px 0}#ibody ul{padding-left:20px;margin:6px 0}
+.chk{display:flex!important;align-items:center;gap:8px;margin-top:14px!important;font-size:15px!important;color:var(--ink)!important}.chk input{width:20px;height:20px;margin:0}
+#info{width:48px;height:48px;border-radius:6px;border:1px solid var(--edge);background:var(--panel);color:var(--ink);font:800 20px var(--cond);cursor:pointer}
+#info[hidden]{display:none}
+#hacc{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 18px}
+#hacc .who{color:var(--mut);font-size:15px;margin-right:4px}#hacc .who b{color:var(--ink)}
+#hacc .pend{background:var(--sinalbg);border-left:4px solid var(--sinal);padding:8px 12px;border-radius:6px;font-size:15px;width:100%}
+.btn.sm{height:40px;font-size:16px;padding:0 14px}
+.adm h3{font:800 17px var(--cond);margin:16px 0 6px}.adm table td{font:400 15px var(--txt);text-align:left;white-space:normal;vertical-align:middle}
+.adm td.act{text-align:right;white-space:nowrap}.adm td.act .btn{height:36px;font-size:15px;padding:0 10px;margin-left:4px}
+.badge{display:inline-block;background:var(--sinal);color:#1a2329;border-radius:10px;font:800 13px var(--txt);padding:1px 8px;margin-left:6px}
 </style>
 </head>
 <body>
@@ -137,6 +150,7 @@ dialog .err{color:#b3261e;font-size:14px;min-height:20px;margin-top:8px}
 <div class="top">
   <div class="brand" id="brand">Numeração<small>predial</small></div>
   <div class="sbox"><input id="q" type="search" placeholder="Quadra e lote" autocomplete="off" aria-label="Buscar quadra e lote"><div id="sug" role="listbox"></div></div>
+  <button id="info" hidden aria-label="Como funciona a numeração">?</button>
   <button id="acc" hidden>Entrar</button>
 </div>
 <button class="fab" id="sat" hidden aria-label="Ligar ou desligar imagem de satélite">SAT</button>
@@ -148,13 +162,26 @@ dialog .err{color:#b3261e;font-size:14px;min-height:20px;margin-top:8px}
   <div id="cbody"></div>
 </section>
 <dialog id="dlg"><form id="lf"><h2>Entrar</h2>
-<label>E-mail<input id="le" type="email" autocomplete="username" required></label>
+<label>Matrícula<input id="le" type="text" autocomplete="username" required></label>
 <label>Senha<input id="lpw" type="password" autocomplete="current-password" required></label>
 <div class="err" id="lerr"></div>
 <div class="row"><button class="btn" type="submit">Entrar</button><button class="btn sec" type="button" id="lcan">Cancelar</button></div>
-<p class="note">Acesso liberado pelo administrador. Esqueceu a senha? Fale com ele.</p></form></dialog>
+<p class="note">Ainda não tem acesso? <a href="#" id="lreg">Cadastre-se</a>. Esqueceu a senha? Fale com o administrador.</p></form></dialog>
+<dialog id="dreg"><form id="rgf"><h2>Cadastro de fiscal</h2>
+<label>Nome completo<input id="rgn" required minlength="5" maxlength="80" autocomplete="name"></label>
+<label>Matrícula<input id="rgm" required inputmode="numeric" maxlength="20" autocomplete="username"></label>
+<label>Senha (mínimo 6 caracteres)<input id="rgp" type="password" required minlength="6" autocomplete="new-password"></label>
+<label>Repita a senha<input id="rgp2" type="password" required minlength="6" autocomplete="new-password"></label>
+<div class="err" id="rgerr"></div>
+<div class="row"><button class="btn" type="submit">Enviar cadastro</button><button class="btn sec" type="button" id="rgcan">Cancelar</button></div>
+<p class="note">O acesso para registrar números é liberado depois da autorização do administrador.</p></form></dialog>
 <dialog id="dacc"><h2 id="aname"></h2><p class="note" id="amail"></p>
-<div class="row"><button class="btn" id="csv">Baixar planilha (CSV)</button><button class="btn sec" id="out">Sair</button><button class="btn sec" id="acan">Fechar</button></div></dialog>
+<div class="row"><button class="btn" id="adm" hidden>Autorizar fiscais</button><button class="btn" id="csv" hidden>Baixar planilha (CSV)</button><button class="btn sec" id="out">Sair</button><button class="btn sec" id="acan">Fechar</button></div></dialog>
+<dialog id="dadm" class="wide"><h2>Fiscais</h2><div id="admbody">carregando…</div>
+<div class="row"><button class="btn sec" id="admclose">Fechar</button></div></dialog>
+<dialog id="dinfo" class="wide"><h2 id="ititle"></h2><div id="ibody"></div>
+<label class="chk"><input type="checkbox" id="inomore"> Não mostrar de novo neste aparelho</label>
+<div class="row"><button class="btn" id="iok">Entendi</button></div></dialog>
 <script src="vendor/leaflet.js"></script>
 <script src="vendor/supabase.js"></script>
 <script src="config.js"></script>
@@ -171,19 +198,82 @@ if(LOT){document.title='Numeração · '+LOT.nome;
   $('#brand').innerHTML=`<button id="hb" aria-label="Voltar à lista de loteamentos">‹</button><span class="bn">${esc(LOT.nome)}</span>`;
   $('#hb').onclick=()=>{location.href=location.pathname+location.search.replace(/([?&])l=[^&]*&?/,'$1').replace(/[?&]$/,'')+'#'}}
 const sb=(C.SUPABASE_URL&&C.SUPABASE_ANON_KEY&&window.supabase)?window.supabase.createClient(C.SUPABASE_URL,C.SUPABASE_ANON_KEY):null;
-let user=null, fiscal=null; const REG=new Map();
+let user=null, fiscal=null, perfil=null; const REG=new Map();
+const mailOf=id=>{id=id.trim();return id.includes('@')?id:`fiscal${id.replace(/[^0-9a-z]/gi,'').toLowerCase()}@numeracao-predial.app`};
+let onUser=async()=>{};
+const isAdmin=()=>!!(fiscal&&fiscal.admin);
+async function pendentes(){if(!isAdmin())return 0;const {count}=await sb.from('fiscais').select('user_id',{count:'exact',head:true}).eq('status','pendente');return count||0}
+async function setUser(u){user=u||null;perfil=null;fiscal=null;
+  if(user){const {data}=await sb.from('fiscais').select('*').eq('user_id',user.id).maybeSingle();perfil=data||null;fiscal=(perfil&&perfil.status==='ativo')?perfil:null}
+  await updAcc(); await onUser()}
+async function updAcc(){
+  const n=await pendentes();
+  const a=$('#acc'); if(a&&sb){a.hidden=!LOT; a.innerHTML=user?esc(perfil?perfil.nome.split(' ')[0]:'Conta')+(n?`<span class="badge">${n}</span>`:''):'Entrar'}
+  const h=$('#hacc'); if(!h||!sb)return;
+  if(!user){h.innerHTML='<button class="btn sm" id="hin">Entrar</button><button class="btn sec sm" id="hreg">Cadastre-se</button>';$('#hin').onclick=login;$('#hreg').onclick=cadastro;return}
+  if(!fiscal){h.innerHTML=`<div class="pend">${perfil&&perfil.status==='recusado'?'O cadastro de <b>'+esc(perfil.nome)+'</b> não foi autorizado. Fale com o administrador.':'Cadastro de <b>'+esc(perfil?perfil.nome:user.email)+'</b> aguardando autorização do administrador. Enquanto isso, a consulta funciona normalmente.'}</div><button class="btn sec sm" id="hout">Sair</button>`}
+  else h.innerHTML=`<span class="who">Conectado como <b>${esc(fiscal.nome)}</b></span>${isAdmin()?`<button class="btn sm" id="hadm">Autorizar fiscais${n?`<span class="badge">${n}</span>`:''}</button>`:''}<button class="btn sec sm" id="hout">Sair</button>`;
+  $('#hout').onclick=sair; if($('#hadm'))$('#hadm').onclick=painel}
+function login(){$('#lerr').textContent='';$('#dlg').showModal();$('#le').focus()}
+function cadastro(){$('#rgerr').textContent='';$('#dlg').open&&$('#dlg').close();$('#dreg').showModal();$('#rgn').focus()}
+async function sair(){await sb.auth.signOut();$('#dacc').open&&$('#dacc').close();await setUser(null);msg('Sessão encerrada.')}
+async function painel(){$('#dacc').open&&$('#dacc').close();$('#dadm').showModal();await listaAdm()}
+async function listaAdm(){const box=$('#admbody');
+  const {data,error}=await sb.from('fiscais').select('user_id,nome,matricula,status,admin,criado_em').order('criado_em',{ascending:false});
+  if(error){box.textContent='Erro: '+error.message;return}
+  const dt=s=>s?new Date(s).toLocaleDateString('pt-BR'):'';
+  const sec=(tit,st,acts)=>{const l=data.filter(f=>f.status===st);return `<h3>${tit} (${l.length})</h3>`+(l.length?`<table>${l.map(f=>`<tr><td><b>${esc(f.nome)}</b><br><span class="note" style="margin:0">Matrícula ${esc(f.matricula||'não informada')}${f.admin?', administrador':''} · ${dt(f.criado_em)}</span></td><td class="act">${f.user_id===user.id?'':acts.map(([t,v,c])=>`<button class="btn ${c}" data-u="${f.user_id}" data-s="${v}">${t}</button>`).join('')}</td></tr>`).join('')}</table>`:'<p class="note" style="margin:0">Nenhum.</p>')};
+  box.className='adm';
+  box.innerHTML=sec('Aguardando autorização','pendente',[['Autorizar','ativo',''],['Recusar','recusado','del']])+sec('Autorizados','ativo',[['Retirar acesso','recusado','del']])+sec('Recusados','recusado',[['Autorizar','ativo','sec']]);
+  box.querySelectorAll('button[data-u]').forEach(b=>b.onclick=async()=>{b.disabled=true;
+    const {error}=await sb.rpc('definir_status',{p_user:b.dataset.u,p_status:b.dataset.s});
+    if(error){msg('Não foi possível: '+error.message);b.disabled=false;return}
+    msg(b.dataset.s==='ativo'?'Fiscal autorizado.':'Acesso retirado.');await listaAdm();await updAcc()})}
+if(sb){
+  $('#lcan').onclick=()=>$('#dlg').close(); $('#acan').onclick=()=>$('#dacc').close(); $('#rgcan').onclick=()=>$('#dreg').close(); $('#admclose').onclick=()=>$('#dadm').close();
+  $('#lreg').onclick=e=>{e.preventDefault();cadastro()};
+  $('#lf').onsubmit=async e=>{e.preventDefault();$('#lerr').textContent='Entrando…';
+    const {data,error}=await sb.auth.signInWithPassword({email:mailOf($('#le').value),password:$('#lpw').value});
+    if(error){$('#lerr').textContent=error.message==='Invalid login credentials'?'Matrícula ou senha incorretas.':error.message;return}
+    $('#dlg').close(); $('#lpw').value=''; await setUser(data.user);
+    msg(fiscal?`Olá, ${fiscal.nome.split(' ')[0]}.`+(LOT?' Toque no lote para registrar.':''):'Login feito. Seu cadastro ainda aguarda autorização.')};
+  $('#rgf').onsubmit=async e=>{e.preventDefault();const er=$('#rgerr');
+    const nome=$('#rgn').value.trim().replace(/\s+/g,' '), mat=$('#rgm').value.trim(), p1=$('#rgp').value;
+    if(p1!==$('#rgp2').value){er.textContent='As senhas não conferem.';return}
+    if(!/[0-9a-z]/i.test(mat)){er.textContent='Informe a matrícula.';return}
+    er.textContent='Enviando…';
+    const {data,error}=await sb.auth.signUp({email:mailOf(mat),password:p1,options:{data:{nome,matricula:mat}}});
+    if(error){er.textContent=/registered|already/i.test(error.message)||/Database error/i.test(error.message)?'Já existe cadastro com essa matrícula. Use Entrar, ou fale com o administrador.':/password/i.test(error.message)?'Senha fraca: use pelo menos 6 caracteres.':'Não foi possível cadastrar: '+error.message;return}
+    if(!data.session){er.textContent='Cadastro recebido, mas o servidor exige confirmação por e-mail. Avise o administrador para desligar "Confirm email" no Supabase.';return}
+    $('#dreg').close(); $('#rgf').reset(); await setUser(data.user); msg('Cadastro enviado. Você será avisado quando o administrador autorizar.',6000)};
+  $('#acc').onclick=async()=>{if(!user){login();return}
+    $('#aname').textContent=perfil?perfil.nome:'Conta';
+    $('#amail').textContent=fiscal?('Matrícula '+(fiscal.matricula||'não informada')):(perfil&&perfil.status==='recusado'?'Cadastro não autorizado.':'Cadastro aguardando autorização do administrador.');
+    $('#csv').hidden=!(fiscal&&LOT); const n=await pendentes(); $('#adm').hidden=!isAdmin(); $('#adm').innerHTML='Autorizar fiscais'+(n?`<span class="badge">${n}</span>`:''); $('#dacc').showModal()};
+  $('#adm').onclick=painel; $('#out').onclick=sair;
+  sb.auth.getSession().then(({data})=>setUser(data.session?data.session.user:null));
+  sb.auth.onAuthStateChange((ev)=>{if(ev==='SIGNED_OUT')setTimeout(()=>setUser(null))});
+}
+// pop-up com a regra de numeração do loteamento
+function regra(force){if(!LOT||!LOT.regra)return;const key='regra-vista-'+LOT.id;
+  if(!force){try{if(localStorage.getItem(key))return}catch(e){}}
+  $('#ititle').textContent='Como funciona a numeração · '+LOT.nome;
+  $('#ibody').innerHTML='<ul>'+LOT.regra.map(t=>`<li>${esc(t)}</li>`).join('')+'</ul>';
+  $('#inomore').checked=false; $('#dinfo').showModal();
+  $('#iok').onclick=()=>{if($('#inomore').checked){try{localStorage.setItem(key,'1')}catch(e){}}$('#dinfo').close()}}
+if(LOT&&LOT.regra){$('#info').hidden=false;$('#info').onclick=()=>regra(true)}
 function home(){
   document.title='Numeração predial';
   const h=document.createElement('main'); h.id='home';
   const fmt=n=>Number(n||0).toLocaleString('pt-BR');
-  h.innerHTML=`<header><h1>Numeração predial</h1><p>Escolha o loteamento ou condomínio para ver o número sugerido de cada lote.</p></header>
+  h.innerHTML=`<header><h1>Numeração predial</h1><p>Escolha o loteamento ou condomínio para ver o número sugerido de cada lote.</p><div id="hacc"></div></header>
     <input id="hf" type="search" placeholder="Buscar pelo nome" aria-label="Buscar loteamento ou condomínio">
     <ul id="hl">${C.LOTEAMENTOS.map(x=>`<li><a href="#${encodeURIComponent(x.id)}" data-n="${esc((x.nome+' '+(x.tipo||'')+' '+(x.local||'')).toLowerCase())}">
       <svg viewBox="0 0 100 100" aria-hidden="true">${x.forma?`<path d="${esc(x.forma)}"/>`:''}</svg>
       <span><b>${esc(x.nome)}</b><span class="hd">${esc(x.tipo||'Loteamento')}${x.local?' em '+esc(x.local):''}</span>
       <span class="hs"><span><b>${fmt(x.lotes)}</b> lotes</span><span><b>${fmt(x.quadras)}</b> quadras</span><span><b>${fmt(x.vias)}</b> vias</span><span class="hr" data-id="${esc(x.id)}"></span></span></span></a></li>`).join('')}</ul>
     <footer>Os números são sugestões. Confirme em campo o padrão adotado na via antes de informar.</footer>`;
-  document.body.appendChild(h); $('#load').remove();
+  document.body.appendChild(h); $('#load').remove(); if(sb)updAcc();
   $('#hf').oninput=e=>{const q=e.target.value.toLowerCase().trim();let n=0;h.querySelectorAll('#hl li').forEach(li=>{li.hidden=q&&!li.firstElementChild.dataset.n.includes(q);if(!li.hidden)n++});let em=$('#hempty');if(!n){if(!em){em=document.createElement('p');em.id='hempty';em.className='note';$('#hl').after(em)}em.textContent='Nenhum loteamento com esse nome. Confira a grafia ou apague a busca.'}else if(em)em.remove()};
   if(sb)h.querySelectorAll('.hr').forEach(async el=>{const {count}=await sb.from('registros_publicos').select('*',{count:'exact',head:true}).eq('loteamento',el.dataset.id);if(count!=null)el.innerHTML=`<b>${fmt(count)}</b> numerados`});
 }
@@ -223,6 +313,7 @@ function norm(s){return s.toUpperCase().replace(/[^A-Z0-9 ]/g,' ').replace(/\s+/
   function style(){polys.forEach((p,k)=>{if(k!==sel)p.setStyle(st(lots[k]))})}
   map.fitBounds(L.latLngBounds(lots.map(o=>[o.cx,o.cy])));
   $('#load').remove();
+  setTimeout(()=>regra(false),400);
   if(D.semgeo){$('#gps').hidden=true;msg('Projeto ainda sem georreferência: a planta está em posição aproximada e o GPS fica desligado.',7000)}
   // rótulos
   const lab=L.layerGroup().addTo(map);
@@ -311,18 +402,6 @@ function norm(s){return s.toUpperCase().replace(/[^A-Z0-9 ]/g,' ').replace(/\s+/
       const {data,error}=await qy; if(error){msg('Erro ao ler registros: '+error.message);return}
       for(const r of data)m.set(r.quadra+'|'+r.lote,r); if(data.length<1000)break; from+=1000}
     REG.clear(); for(const [k,v] of EXIST)REG.set(k,v); for(const [k,v] of m)REG.set(k,v); refresh()}
-  async function setUser(u){user=u||null; fiscal=null;
-    if(user){const {data}=await sb.from('fiscais').select('*').eq('user_id',user.id).maybeSingle(); fiscal=data||null}
-    const a=$('#acc'); a.hidden=false; a.textContent=user?(fiscal?fiscal.nome:user.email):'Entrar';
-    await loadReg()}
-  function login(){$('#lerr').textContent='';$('#dlg').showModal();$('#le').focus()}
-  $('#lcan').onclick=()=>$('#dlg').close(); $('#acan').onclick=()=>$('#dacc').close();
-  $('#lf').onsubmit=async e=>{e.preventDefault();$('#lerr').textContent='Entrando…';
-    const {data,error}=await sb.auth.signInWithPassword({email:$('#le').value.trim(),password:$('#lpw').value});
-    if(error){$('#lerr').textContent=error.message==='Invalid login credentials'?'E-mail ou senha incorretos.':error.message;return}
-    $('#dlg').close(); $('#lpw').value=''; await setUser(data.user); msg(fiscal?`Olá, ${fiscal.nome}. Toque no lote para registrar.`:'Login feito, mas seu usuário ainda não foi liberado.')};
-  $('#acc').onclick=()=>{if(!user){login();return}$('#aname').textContent=fiscal?fiscal.nome:'Usuário sem liberação';$('#amail').textContent=user.email;$('#csv').hidden=!fiscal;$('#dacc').showModal()};
-  $('#out').onclick=async()=>{await sb.auth.signOut();$('#dacc').close();await setUser(null);msg('Sessão encerrada.')};
   $('#csv').onclick=()=>{const head=['loteamento','quadra','lote','numero_registrado','numero_sugerido','via','fiscal','data','processo_habite_se','observacao'];
     const idx=new Map(lots.map(o=>[K(o),o])), q=s=>`"${String(s??'').replace(/"/g,'""')}"`;
     const linhas=[...REG.values()].sort((a,b)=>(a.quadra+a.lote).localeCompare(b.quadra+b.lote,'pt',{numeric:true})).map(r=>{const o=idx.get(r.quadra+'|'+r.lote);
@@ -330,8 +409,7 @@ function norm(s){return s.toUpperCase().replace(/[^A-Z0-9 ]/g,' ').replace(/\s+/
     const blob=new Blob(['﻿'+[head.join(';'),...linhas].join('\r\n')],{type:'text/csv;charset=utf-8'});
     const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`numeracao_${LOT.id}_${new Date().toISOString().slice(0,10)}.csv`;a.click()};
   if(sb){
-    sb.auth.getSession().then(({data})=>setUser(data.session?data.session.user:null));
-    sb.auth.onAuthStateChange((ev,s)=>{if(ev==='TOKEN_REFRESHED'||ev==='INITIAL_SESSION')return;if(ev==='SIGNED_OUT')setTimeout(()=>setUser(null))});
+    onUser=loadReg; loadReg();
     let tmr; sb.channel('reg-'+LOT.id).on('postgres_changes',{event:'*',schema:'public',table:'registros',filter:'loteamento=eq.'+LOT.id},()=>{clearTimeout(tmr);tmr=setTimeout(loadReg,800)}).subscribe();
     document.addEventListener('visibilitychange',()=>{if(!document.hidden)loadReg()});
   } else {style();drawLabels();count()}
