@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Numeração predial</title>
+<link rel="stylesheet" href="vendor/leaflet.css">
+<style>
+/* Plano de design
+   Assunto: consulta de campo do número predial sugerido, por fiscais, no celular e sob sol.
+   Ideia: planta cadastral sóbria; o único elemento marcante é a placa de numeração (esmalte azul, número branco).
+   Cores: esmalte #1d4f91, papel #eef2f0, tinta #1a2329, divisa #8a9aa3, leito #d6dbd7, caatinga #c9dcb9, sinal #e0a020, registrado #3f8f5f.
+   Tipo: Overpass em todo o site. Sentence case, sem rótulos em caixa alta. */
+@font-face{font-family:Overpass;font-weight:400;font-display:swap;src:url(vendor/fonts/overpass-latin-400-normal.woff2) format("woff2")}
+@font-face{font-family:Overpass;font-weight:600;font-display:swap;src:url(vendor/fonts/overpass-latin-600-normal.woff2) format("woff2")}
+@font-face{font-family:Overpass;font-weight:700;font-display:swap;src:url(vendor/fonts/overpass-latin-700-normal.woff2) format("woff2")}
+@font-face{font-family:Overpass;font-weight:800;font-display:swap;src:url(vendor/fonts/overpass-latin-800-normal.woff2) format("woff2")}
+:root{color-scheme:light dark;
+ --esmalte:#1d4f91;--esmalte2:#163d72;
+ --bg:light-dark(#eef2f0,#10181d);--ink:light-dark(#1a2329,#e4ebe8);--mut:light-dark(#566269,#9aaab0);
+ --line:light-dark(#8a9aa3,#6d7f88);--panel:light-dark(#ffffff,#172229);--edge:light-dark(#d3dad6,#2a3840);
+ --sinal:#e0a020;--sinalbg:light-dark(#fbefd0,#3a2d10);--ok:#3f8f5f;--okbg:light-dark(#e3f2e8,#15301f);
+ --cond:Overpass,system-ui,sans-serif;--txt:Overpass,system-ui,sans-serif}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.45 var(--txt);overflow:hidden}
+:focus-visible{outline:3px solid var(--sinal);outline-offset:2px}
+#map{position:fixed;inset:0;background:var(--bg)}
+.leaflet-container{background:var(--bg);font-family:var(--txt)}
+.leaflet-control-attribution{font-size:10px}
+.leaflet-bar a{color:var(--ink)}
+
+/* barra superior */
+.top{position:fixed;z-index:1000;left:0;right:0;top:0;padding:max(10px,env(safe-area-inset-top)) 12px 10px;display:flex;gap:8px;align-items:center;pointer-events:none}
+.top>*{pointer-events:auto}
+.brand{background:var(--esmalte);color:#fff;font:800 15px/1 var(--cond);letter-spacing:.2px;padding:0 14px 0 6px;height:48px;display:flex;align-items:center;border-radius:6px;white-space:nowrap;box-shadow:inset 0 0 0 2px var(--esmalte),inset 0 0 0 3px #ffffff55}
+.brand small{display:none}
+#hb{background:none;border:0;color:#fff;font:700 28px/1 var(--cond);width:34px;height:44px;cursor:pointer}
+.bn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media(max-width:520px){.brand{max-width:50vw}}
+.sbox{flex:1;position:relative;max-width:460px}
+#q{width:100%;height:48px;border-radius:6px;border:1px solid var(--edge);background:var(--panel);color:var(--ink);font:600 16px var(--cond);letter-spacing:.3px;padding:0 14px}
+#q::placeholder{color:var(--mut);font-weight:600}
+#sug{position:absolute;left:0;right:0;top:52px;background:var(--panel);border:1px solid var(--edge);border-radius:6px;overflow:hidden;display:none;box-shadow:0 10px 28px #0000002e}
+#sug button{display:block;width:100%;text-align:left;border:0;background:none;color:var(--ink);font:500 16px var(--txt);padding:11px 14px;min-height:46px;cursor:pointer}
+#sug button+button{border-top:1px solid var(--edge)}
+#sug button:hover,#sug button:focus{background:light-dark(#e7eef6,#1d2d38)}
+#acc{height:48px;border-radius:6px;border:1px solid var(--edge);background:var(--panel);color:var(--ink);font:700 16px var(--cond);padding:0 12px;cursor:pointer;white-space:nowrap;max-width:30vw;overflow:hidden;text-overflow:ellipsis}
+#acc[hidden],#gps[hidden],#sat[hidden]{display:none}
+
+/* botões flutuantes */
+.fab{position:fixed;z-index:1000;right:12px;width:54px;height:54px;border-radius:50%;border:1px solid var(--edge);background:var(--panel);color:var(--ink);box-shadow:0 4px 14px #00000026;font:700 15px var(--cond);letter-spacing:.4px;cursor:pointer}
+#gps{bottom:calc(24px + env(safe-area-inset-bottom))}
+#sat{bottom:calc(90px + env(safe-area-inset-bottom))}
+.leg{position:fixed;z-index:999;left:62px;bottom:calc(26px + env(safe-area-inset-bottom));background:var(--panel);border:1px solid var(--edge);border-radius:6px;padding:6px 10px;font:500 13px var(--txt);display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;max-width:calc(100vw - 140px)}
+.leg i{width:14px;height:12px;border-radius:2px;background:#f6dfa6;border:1px solid var(--line);display:inline-block}.leg i.ok{background:#a9d8b8}.leg .cnt{color:var(--mut)}
+
+/* ficha do lote */
+.card{position:fixed;z-index:1001;left:0;right:0;bottom:0;background:var(--panel);border-top:1px solid var(--edge);border-radius:14px 14px 0 0;box-shadow:0 -10px 30px #00000029;padding:12px 20px calc(18px + env(safe-area-inset-bottom));transform:translateY(105%);transition:transform .22s ease;max-height:74vh;overflow:auto}
+.card.on{transform:none}
+@media(prefers-reduced-motion:reduce){.card{transition:none}}
+.grab{width:40px;height:4px;border-radius:2px;background:var(--edge);margin:0 auto 10px}
+.x{position:absolute;right:8px;top:6px;width:44px;height:44px;border:0;background:none;color:var(--mut);font-size:28px;cursor:pointer}
+.ql{display:flex;gap:22px;align-items:baseline}
+.ql div span{display:block;font-size:14px;color:var(--mut)}
+.ql div b{font:800 24px/1.1 var(--cond)}.ql b.qd{font:400 24px/1.1 var(--cond);letter-spacing:.5px}.qL,.ql b.qd .qL{font:inherit;font-weight:800}.lq{font-weight:500!important}.lb .lqq{font-weight:500!important}
+.ql small{font:500 14px var(--txt)!important;color:var(--mut)}
+.via{margin-top:4px;font:600 17px var(--txt)}
+/* a placa: único elemento marcante */
+.num{display:flex;align-items:center;gap:14px;margin:14px 0 6px;flex-wrap:wrap}
+.num b{display:inline-block;background:var(--esmalte);color:#fff;font:800 clamp(46px,14vw,70px)/1.05 var(--cond);letter-spacing:1px;padding:10px 22px 8px;border-radius:7px;box-shadow:inset 0 0 0 4px var(--esmalte),inset 0 0 0 6px #fff,0 2px 0 var(--esmalte2);min-width:2.4ch;text-align:center}
+.num span{color:var(--mut);font-size:15px;max-width:16ch;line-height:1.3}
+.crit{font-size:15px;color:var(--mut);max-width:60ch}
+.esq{margin-top:14px;padding:10px 14px 12px;border-radius:6px;background:var(--sinalbg);border-left:5px solid var(--sinal);font-size:15px}
+.esq b{color:light-dark(#7a5300,#f3c766)}.esq table{margin-top:4px}
+.esq td+td{font:700 22px var(--cond)}
+details{margin-top:14px;border-top:1px solid var(--edge);padding-top:8px}
+summary{cursor:pointer;font:600 16px var(--txt);min-height:40px;display:flex;align-items:center}
+table{width:100%;border-collapse:collapse;font-size:15px;margin-top:4px}
+td{padding:7px 0;border-bottom:1px solid var(--edge)}td+td{text-align:right;font:700 18px var(--cond);white-space:nowrap}
+.note{margin:14px 0 0;font-size:14px;color:var(--mut)}
+/* registro */
+.reg{margin-top:12px;padding:10px 14px;border-radius:6px;border:1px solid var(--edge)}
+.reg.ok{background:var(--okbg);border:0;border-left:5px solid var(--ok)}
+.reg span{display:block;font-size:14px;color:var(--mut)}.reg b{font:800 34px/1.1 var(--cond);color:var(--ok)}.reg b.none{font:500 16px var(--txt);color:var(--mut)}
+.reg small{display:block;color:var(--mut);font-size:14px}.reg p{margin:4px 0 0;font-size:15px}
+.frm{margin-top:12px;display:grid;grid-template-columns:1fr auto;gap:8px}
+.frm input{height:48px;border-radius:6px;border:1px solid var(--edge);background:var(--bg);color:var(--ink);font:700 20px var(--cond);padding:0 12px;width:100%}
+.frm input.o{grid-column:1/-1;font:400 16px var(--txt)}
+.btn{height:48px;border-radius:6px;border:0;background:var(--esmalte);color:#fff;font:700 18px var(--cond);letter-spacing:.3px;padding:0 18px;cursor:pointer}
+.btn.sec{background:none;border:1px solid var(--edge);color:var(--ink)}.btn.del{background:none;border:1px solid #b3261e;color:#b3261e}
+.btn:disabled{opacity:.5}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.hist{font-size:14px}.hist td{padding:5px 0;font:400 14px var(--txt);text-align:left;white-space:normal}
+dialog{border:1px solid var(--edge);border-radius:10px;background:var(--panel);color:var(--ink);padding:20px;width:min(92vw,380px)}
+dialog::backdrop{background:#0008}
+dialog h2{margin:0 0 8px;font:700 26px var(--cond)}
+dialog label{display:block;font-size:14px;color:var(--mut);margin-top:10px}
+dialog input{width:100%;height:48px;border-radius:6px;border:1px solid var(--edge);background:var(--bg);color:var(--ink);font:16px var(--txt);padding:0 12px;margin-top:4px}
+dialog .err{color:#b3261e;font-size:14px;min-height:20px;margin-top:8px}
+.msg{position:fixed;z-index:1002;left:50%;top:72px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 14px;border-radius:6px;font-size:15px;max-width:90vw;display:none}
+#load{position:fixed;inset:0;z-index:2000;display:grid;place-items:center;background:var(--bg);font:600 20px var(--cond);color:var(--mut)}
+
+/* rótulos do mapa */
+.ctr{width:0;height:0;overflow:visible}.ctr>div{position:absolute;left:0;top:0}
+.lq{font:500 15px/1 var(--cond);color:#fff;background:var(--esmalte);padding:4px 8px 3px;border-radius:4px;box-shadow:inset 0 0 0 1px #ffffff66;white-space:nowrap;transform:translate(-50%,-50%);pointer-events:none;letter-spacing:.3px}
+.lb{font:600 12px/1.05 var(--cond);color:light-dark(#2c363c,#d5dee2);white-space:nowrap;transform:translate(-50%,-50%);pointer-events:none;text-align:center}
+.lb .lqq{font:500 11px var(--cond);color:light-dark(var(--esmalte),#8fb4e6)}.lb .ln{color:var(--ok);font-weight:800}
+.lb.sat,.lb.sat .lqq{color:#fff;text-shadow:0 0 3px #000,0 0 3px #000}
+.lv{font:600 11px var(--cond);letter-spacing:.3px;color:light-dark(#4a565d,#a9b6bc);white-space:nowrap;pointer-events:none;text-shadow:0 0 2px var(--bg),0 0 2px var(--bg)}
+.la{font:600 14px var(--cond);color:#3f6a31;white-space:nowrap;transform:translate(-50%,-50%);pointer-events:none;text-shadow:0 0 3px #fff}
+
+/* página inicial */
+#home{position:fixed;inset:0;z-index:3000;overflow:auto;background:var(--bg);padding:max(28px,env(safe-area-inset-top)) 20px 40px}
+#home header,#hf,#hl,#home footer{max-width:640px;margin-left:auto;margin-right:auto}
+#home h1{margin:0;font:800 clamp(32px,9vw,48px)/1.05 var(--cond);letter-spacing:.3px;color:var(--ink)}
+#home header p{margin:10px 0 22px;color:var(--mut);font-size:17px;max-width:40ch}
+#hf{display:block;width:100%;height:50px;border-radius:6px;border:1px solid var(--edge);background:var(--panel);color:var(--ink);font:500 17px var(--txt);padding:0 14px;margin-bottom:8px}
+#hl{list-style:none;padding:0;margin-top:0;margin-bottom:0}
+#hl li{border-bottom:1px solid var(--edge)}
+#hl a{display:grid;grid-template-columns:76px 1fr;gap:16px;align-items:center;text-decoration:none;color:var(--ink);padding:16px 4px}
+#hl a:hover b,#hl a:focus-visible b{color:var(--esmalte)}
+#hl svg{width:76px;height:76px;background:var(--panel);border:1px solid var(--edge);border-radius:6px}
+#hl svg path{fill:light-dark(#dfe7ef,#22313b);stroke:var(--esmalte);stroke-width:1.4;stroke-linejoin:round;vector-effect:non-scaling-stroke}
+#hl b{display:block;font:800 21px/1.15 var(--cond);transition:color .15s}
+#hl .hd{display:block;color:var(--mut);font-size:15px;margin-top:2px}
+#hl .hs{display:flex;flex-wrap:wrap;gap:2px 14px;margin-top:6px;font-size:15px;color:var(--mut)}#hl .hs b{display:inline;font:700 17px var(--cond);color:var(--ink)}
+#hl .hs .hr b{color:var(--ok)}
+#home footer{margin-top:22px;color:var(--mut);font-size:14px}
+@media(min-width:900px){.card{left:auto;right:16px;bottom:16px;top:78px;width:390px;border-radius:12px;transform:translateX(120%);max-height:none}.card.on{transform:none}#gps,#sat{right:420px}.card:not(.on)~#gps{right:12px}}
+</style>
+</head>
+<body>
+<div id="load">Carregando…</div>
+<div id="map"></div>
+<div class="top">
+  <div class="brand" id="brand">Numeração<small>predial</small></div>
+  <div class="sbox"><input id="q" type="search" placeholder="Quadra e lote" autocomplete="off" aria-label="Buscar quadra e lote"><div id="sug" role="listbox"></div></div>
+  <button id="acc" hidden>Entrar</button>
+</div>
+<button class="fab" id="sat" hidden aria-label="Ligar ou desligar imagem de satélite">SAT</button>
+<button class="fab" id="gps" aria-label="Onde estou">GPS</button>
+<div class="msg" id="msg"></div>
+<div class="leg"><i></i>Esquina<i class="ok"></i>Numerado <span class="cnt" id="cnt"></span></div>
+<section class="card" id="card" aria-live="polite">
+  <div class="grab"></div><button class="x" id="cx" aria-label="Fechar">×</button>
+  <div id="cbody"></div>
+</section>
+<dialog id="dlg"><form id="lf"><h2>Entrar</h2>
+<label>E-mail<input id="le" type="email" autocomplete="username" required></label>
+<label>Senha<input id="lpw" type="password" autocomplete="current-password" required></label>
+<div class="err" id="lerr"></div>
+<div class="row"><button class="btn" type="submit">Entrar</button><button class="btn sec" type="button" id="lcan">Cancelar</button></div>
+<p class="note">Acesso liberado pelo administrador. Esqueceu a senha? Fale com ele.</p></form></dialog>
+<dialog id="dacc"><h2 id="aname"></h2><p class="note" id="amail"></p>
+<div class="row"><button class="btn" id="csv">Baixar planilha (CSV)</button><button class="btn sec" id="out">Sair</button><button class="btn sec" id="acan">Fechar</button></div></dialog>
+<script src="vendor/leaflet.js"></script>
+<script src="vendor/supabase.js"></script>
+<script src="config.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s);
+const QF=q=>String(q).replace(/[&<>"']/g,'').replace(/[A-Z]+/g,m=>`<b class="qL">${m}</b>`);
+const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+const msg=(t,ms=3500)=>{const m=$('#msg');m.textContent=t;m.style.display='block';clearTimeout(msg.t);msg.t=setTimeout(()=>m.style.display='none',ms)};
+const SENT=['','a partir da Av. 03, para leste','a partir da Av. 03, para oeste','leste para oeste'];
+const C=window.CONFIG||{LOTEAMENTOS:[]}, LOT=C.LOTEAMENTOS.find(x=>x.id===(new URLSearchParams(location.search).get('l')||decodeURIComponent(location.hash.slice(1))))||null;
+addEventListener('hashchange',()=>location.reload());
+if(LOT){document.title='Numeração · '+LOT.nome;
+  $('#brand').innerHTML=`<button id="hb" aria-label="Voltar à lista de loteamentos">‹</button><span class="bn">${esc(LOT.nome)}</span>`;
+  $('#hb').onclick=()=>{location.href=location.pathname+location.search.replace(/([?&])l=[^&]*&?/,'$1').replace(/[?&]$/,'')+'#'}}
+const sb=(C.SUPABASE_URL&&C.SUPABASE_ANON_KEY&&window.supabase)?window.supabase.createClient(C.SUPABASE_URL,C.SUPABASE_ANON_KEY):null;
+let user=null, fiscal=null; const REG=new Map();
+function home(){
+  document.title='Numeração predial';
+  const h=document.createElement('main'); h.id='home';
+  const fmt=n=>Number(n||0).toLocaleString('pt-BR');
+  h.innerHTML=`<header><h1>Numeração predial</h1><p>Escolha o loteamento ou condomínio para ver o número sugerido de cada lote.</p></header>
+    <input id="hf" type="search" placeholder="Buscar pelo nome" aria-label="Buscar loteamento ou condomínio">
+    <ul id="hl">${C.LOTEAMENTOS.map(x=>`<li><a href="#${encodeURIComponent(x.id)}" data-n="${esc((x.nome+' '+(x.tipo||'')+' '+(x.local||'')).toLowerCase())}">
+      <svg viewBox="0 0 100 100" aria-hidden="true">${x.forma?`<path d="${esc(x.forma)}"/>`:''}</svg>
+      <span><b>${esc(x.nome)}</b><span class="hd">${esc(x.tipo||'Loteamento')}${x.local?' em '+esc(x.local):''}</span>
+      <span class="hs"><span><b>${fmt(x.lotes)}</b> lotes</span><span><b>${fmt(x.quadras)}</b> quadras</span><span><b>${fmt(x.vias)}</b> vias</span><span class="hr" data-id="${esc(x.id)}"></span></span></span></a></li>`).join('')}</ul>
+    <footer>Os números são sugestões. Confirme em campo o padrão adotado na via antes de informar.</footer>`;
+  document.body.appendChild(h); $('#load').remove();
+  $('#hf').oninput=e=>{const q=e.target.value.toLowerCase().trim();let n=0;h.querySelectorAll('#hl li').forEach(li=>{li.hidden=q&&!li.firstElementChild.dataset.n.includes(q);if(!li.hidden)n++});let em=$('#hempty');if(!n){if(!em){em=document.createElement('p');em.id='hempty';em.className='note';$('#hl').after(em)}em.textContent='Nenhum loteamento com esse nome. Confira a grafia ou apague a busca.'}else if(em)em.remove()};
+  if(sb)h.querySelectorAll('.hr').forEach(async el=>{const {count}=await sb.from('registros_publicos').select('*',{count:'exact',head:true}).eq('loteamento',el.dataset.id);if(count!=null)el.innerHTML=`<b>${fmt(count)}</b> numerados`});
+}
+if(!LOT)home();
+async function getData(){
+  const r=await fetch(LOT.dados);
+  const len=+r.headers.get('Content-Length')||0, rd=r.body.getReader(); let got=0, parts=[];
+  for(;;){const {done,value}=await rd.read(); if(done)break; parts.push(value); got+=value.length; $('#load').textContent=`Carregando lotes… ${(got/1e6).toFixed(1)} MB`+(len?` de ${(len/1e6).toFixed(1)} MB`:'');}
+  return JSON.parse(new TextDecoder().decode(await new Blob(parts).arrayBuffer()));
+}
+function norm(s){return s.toUpperCase().replace(/[^A-Z0-9 ]/g,' ').replace(/\s+/g,' ').trim()}
+(LOT?getData():new Promise(()=>{})).then(D=>{
+  const [la0,lo0]=D.o, S=D.s;
+  const lots=D.lotes.map((r,i)=>{const e=r[5],pts=[];for(let k=0;k<e.length;k+=2)pts.push([la0+e[k]/S,lo0+e[k+1]/S]);
+    let a=90,b=-90,c=180,d=-180;for(const p of pts){a=Math.min(a,p[0]);b=Math.max(b,p[0]);c=Math.min(c,p[1]);d=Math.max(d,p[1])}
+    const [ry,rx]=pts[0];let A=0,X=0,Y=0;for(let k=0,n=pts.length;k<n;k++){const y0=pts[k][0]-ry,x0=pts[k][1]-rx,y1=pts[(k+1)%n][0]-ry,x1=pts[(k+1)%n][1]-rx,f=x0*y1-x1*y0;A+=f;X+=(x0+x1)*f;Y+=(y0+y1)*f}
+    const cx=A?ry+Y/(3*A):(a+b)/2, cy=A?rx+X/(3*A):(c+d)/2;
+    return {i,q:r[0],l:r[1],rua:r[2]>=0?D.ruas[r[2]]:'',rec:r[3],ap:r[4],opc:(r[6]||[]).map(o=>[D.ruas[o[0]],o[1]]),pts,bb:[a,b,c,d],cx,cy}});
+  const byKey=new Map(lots.map(o=>[norm(o.q+' '+o.l),o]));
+  const quadras=[...new Set(lots.map(o=>o.q))];
+  const qinfo=new Map(D.quadras.map(q=>[q[0],q]));
+  const map=L.map('map',{maxZoom:21,preferCanvas:true,zoomControl:false,attributionControl:true}).setView([-9.43,-40.567],14);
+  L.control.zoom({position:'bottomleft'}).addTo(map);
+  let satOn=false, satL=null;
+  if(D.sat){satL=L.imageOverlay(D.sat.url,D.sat.bounds,{attribution:D.sat.fonte||''});satL.addTo(map);satOn=true;satL.bringToBack();$('#sat').hidden=false;
+    $('#sat').onclick=()=>{satOn?map.removeLayer(satL):(satL.addTo(map),satL.bringToBack());satOn=!satOn;$('#sat').style.opacity=satOn?1:.55;style();drawLabels()}}
+  const DK=()=>{const th=document.documentElement.dataset.theme;return th?th==='dark':matchMedia('(prefers-color-scheme: dark)').matches};
+  const rnd=L.canvas({padding:.3});
+  const LINE=()=>{const th=document.documentElement.dataset.theme;const dk=th?th==='dark':matchMedia('(prefers-color-scheme: dark)').matches;return dk?'#6d7f88':'#8a9aa3'};
+  const base=()=>({renderer:rnd,color:satOn?'#ffe08a':LINE(),weight:1,fillOpacity:satOn?0.04:(DK()?0.95:0.7),fillColor:DK()?'#1c2830':'#ffffff'});
+  const K=o=>o.q+'|'+o.l;
+  const st=o=>REG.has(K(o))?Object.assign(base(),{fillColor:DK()?'#2c5a3d':'#a9d8b8',fillOpacity:satOn?.5:.95}):o.opc.length?Object.assign(base(),{fillColor:satOn?'#e0a020':(DK()?'#5a4716':'#f6dfa6'),fillOpacity:satOn?.3:.9}):base();
+  const dec=e=>{const p=[];for(let k=0;k<e.length;k+=2)p.push([la0+e[k]/S,lo0+e[k+1]/S]);return p};
+  if(D.vias_area)for(const v of D.vias_area)L.polygon(v.map(dec),{renderer:rnd,stroke:false,fillColor:DK()?'#26323a':'#d6dbd7',fillOpacity:1,interactive:false}).addTo(map);
+  if(D.areas)for(const a of D.areas)L.polygon(a[1].map(dec),{renderer:rnd,color:'#7d9a6a',weight:1,fillColor:DK()?'#243626':'#c9dcb9',fillOpacity:1,interactive:false}).addTo(map);
+  const polys=lots.map(o=>{const p=L.polygon(o.pts,st(o)).addTo(map);p.on('click',()=>select(o));return p});
+  function style(){polys.forEach((p,k)=>{if(k!==sel)p.setStyle(st(lots[k]))})}
+  map.fitBounds(L.latLngBounds(lots.map(o=>[o.cx,o.cy])));
+  $('#load').remove();
+  if(D.semgeo){$('#gps').hidden=true;msg('Projeto ainda sem georreferência: a planta está em posição aproximada e o GPS fica desligado.',7000)}
+  // rótulos
+  const lab=L.layerGroup().addTo(map);
+  function numOf(o){const r=o.rec;return (r[0]===3||r[0]===7)?null:r[1]}
+  function drawLabels(){
+    lab.clearLayers(); const z=map.getZoom(), b=map.getBounds();
+    if(z>=15){for(const q of D.quadras){if(b.contains([q[2],q[3]]))L.marker([q[2],q[3]],{icon:L.divIcon({className:'ctr',html:`<div class="lq">${QF(q[0])}</div>`,iconSize:[0,0]}),interactive:false}).addTo(lab)}}
+    if(z>=16&&D.areas){for(const a of D.areas){if(b.contains([a[2],a[3]]))L.marker([a[2],a[3]],{icon:L.divIcon({className:'ctr',html:`<div class="la">${esc(a[0])}</div>`,iconSize:[0,0]}),interactive:false}).addTo(lab)}}
+    if(z>=16){for(const v of D.vias){if(z>=(v[4]||16)&&b.contains([v[1],v[2]]))L.marker([v[1],v[2]],{icon:L.divIcon({className:'ctr',html:`<div class="lv" style="transform:translate(-50%,-50%) rotate(${-v[3]}deg)">${esc(v[0])}</div>`,iconSize:[0,0]}),interactive:false}).addTo(lab)}}
+    if(z>=19){let n=0;for(const o of lots){if(n>700)break;if(!b.contains([o.cx,o.cy]))continue;n++;
+      L.marker([o.cx,o.cy],{icon:L.divIcon({className:'ctr',html:`<div class="lb${satOn?' sat':''}"><span class="lqq">${QF(o.q)}</span><br>${esc(o.l)}${REG.has(K(o))?`<br><span class="ln">nº ${esc(REG.get(K(o)).numero)}</span>`:''}</div>`,iconSize:[0,0]}),interactive:false}).addTo(lab)}}
+  }
+  map.on('moveend zoomend',drawLabels); drawLabels();
+  // seleção
+  let sel=-1, me=null;
+  function rows(o){const r=o.rec,t=[];
+    if(r[0]===0){t.push(['Lado',r[2]?'par (leste)':'ímpar (oeste)'],['8 em 8 pela sequência de lotes',r[3]])}
+    else if(r[0]===1){t.push(['Lado',r[2]?'par (direito)':'ímpar (esquerdo)'],['8 em 8',r[5]],['8 em 8, rua transversal conta 1',r[6]],['10 em 10',r[7]],['10 em 10, rua transversal conta 1',r[8]]);if(r[9])t.push(['Pela Av. Projetada 03 (esquina)',r[9]])}
+    else if(r[0]===5){t.push(['Lado',r[2]?'par (direito)':'ímpar (esquerdo)'],['Pela distância ao eixo do lote',r[7]],['10 em 10, rua transversal conta 1',r[8]],['8 em 8',r[5]],['8 em 8, rua transversal conta 1',r[6]])}
+    else if(r[0]===6){t.push(['Lado',r[2]?'par (direito)':'ímpar (esquerdo)']);if(r[3])t.push(['Posição na rua',r[3]+'º lote desse lado'])}
+    else if(r[0]===2){t.push(['Lado',r[2]?'par':'ímpar'],['10 em 10',r[3]])}
+    if(o.ap)t.push(['Geometria','aproximada no desenho']);return t}
+  function crit(o){const r=o.rec;
+    if(r[0]===0)return 'Distância ao eixo do lote, contada do extremo sul da avenida (R6 04 = 4, Q6 31 = 5).';
+    if(r[0]===1)return `Distância do início da rua ao eixo do lote: ${String(r[3]).replace('.',',')} m, ${(D.sent||SENT)[r[4]]}.`;
+    if(r[0]===6)return `10 em 10 pela sequência de lotes, ${(D.sent||SENT)[r[4]]} (par 10, 20, 30…; ímpar 11, 21, 31…).${r[5]?' '+r[5]:''}`;
+    if(r[0]===5)return `10 em 10 pela sequência de lotes (par 10, 20, 30…; ímpar 11, 21, 31…), ${(D.sent||SENT)[r[4]]}. Eixo do lote a ${String(r[3]).replace('.',',')} m do início da via.`;
+    if(r[0]===7)return 'Regra de numeração ainda não definida para este condomínio. Registre o número encontrado no imóvel.';
+    if(r[0]===2)return 'Sequência de 8 em 8.';if(r[0]===4)return 'Distância ao eixo do lote, contada do extremo sul da via.';return 'Frente não identificada no desenho.'}
+  function select(o,fly){
+    if(sel>=0)polys[sel].setStyle(st(lots[sel]));
+    sel=o.i; polys[sel].setStyle({color:'#1d4f91',weight:3,fillColor:'#1d4f91',fillOpacity:.28}); polys[sel].bringToFront();
+    const qi=qinfo.get(o.q), cad=qi&&qi[1]?` <small style="font-weight:400;color:var(--mut)">cad. ${esc(qi[1])}</small>`:'';
+    const v=numOf(o);
+    $('#cbody').innerHTML=`<div class="ql"><div><span>Quadra</span><b class="qd">${QF(o.q)}${cad}</b></div><div><span>Lote</span><b>${esc(o.l)}</b></div></div>
+      <div class="via">${esc(o.rua||'Via não identificada')}</div>
+      ${regBox(o)}
+      <div class="num"><b>${v==null?'–':v}</b><span>número sugerido</span></div>
+      <div class="crit">${esc(crit(o))}</div>
+      ${o.opc.length?`<div class="esq"><b>Lote de esquina.</b> Conferir em campo para qual via fica a frente do imóvel:<table>${o.opc.map(([n,x])=>`<tr><td>Frente para ${esc(n)}</td><td>${x==='–'?'':esc(x)}</td></tr>`).join('')}</table></div>`:''}
+      ${regHtml(o)}
+      ${rows(o).length?`<details><summary>Outras possibilidades</summary><table>${rows(o).map(([k,x])=>`<tr><td>${esc(k)}</td><td>${esc(x)}</td></tr>`).join('')}</table></details>`:''}
+      <p class="note">Confirmar em campo o padrão adotado na via antes de informar o número.</p>`;
+    $('#card').classList.add('on'); wire(o);
+    if(fly){const wide=innerWidth>=900,ch=$('#card').offsetHeight;map.flyToBounds(polys[sel].getBounds(),{maxZoom:19,paddingTopLeft:[40,80],paddingBottomRight:wide?[420,40]:[40,Math.min(ch,innerHeight*0.6)+20],duration:.6})}
+  }
+  $('#cx').onclick=()=>{$('#card').classList.remove('on');if(sel>=0){polys[sel].setStyle(st(lots[sel]));sel=-1}};
+  // ---------- registros ----------
+  const dt=s=>s?new Date(s).toLocaleDateString('pt-BR'):'';
+  const EXIST=new Map((D.existentes||[]).map(e=>[e[0]+'|'+e[1],{quadra:e[0],lote:e[1],numero:e[2],obs:e[3]||'',existente:true}]));
+  for(const [k,v] of EXIST)REG.set(k,v);
+  function regBox(o){const r=REG.get(K(o));
+    if(r&&r.existente)return `<div class="reg ok"><span>Nº existente no imóvel</span><b>${esc(r.numero)}</b><small>Informado no cadastro inicial do condomínio</small>${r.obs?`<p>${esc(r.obs)}</p>`:''}</div>`;
+    if(!sb)return '';
+    if(!r)return `<div class="reg"><span>Nº registrado</span><b class="none">ainda não registrado</b></div>`;
+    return `<div class="reg ok"><span>Nº registrado</span><b>${esc(r.numero)}</b><small>${r.fiscal?esc(r.fiscal)+', ':''}${dt(r.criado_em)}</small>${r.processo?`<small>Habite-se: processo ${esc(r.processo)}</small>`:''}${r.obs?`<p>${esc(r.obs)}</p>`:''}</div>`}
+  function regHtml(o){if(!sb)return '';const r=REG.get(K(o)),v=numOf(o);
+    if(!user)return `<div class="row"><button class="btn sec" id="rlog">Entrar para registrar número</button></div>`;
+    if(!fiscal)return `<p class="note">Seu usuário ainda não foi liberado para registrar. Fale com o administrador.</p>`;
+    const can=r&&!r.existente&&(r.user_id===user.id||fiscal.admin);
+    return `<form class="frm" id="rf"><input id="rn" required maxlength="12" placeholder="Nº no imóvel${v!=null?' (sugerido '+v+')':''}" value="${r?esc(r.numero):''}" aria-label="Número no imóvel">
+      <button class="btn" type="submit">${r&&!r.existente?'Corrigir':'Registrar'}</button>
+      <input class="o" id="rp" required minlength="3" maxlength="40" placeholder="Nº do processo de habite-se" value="${r&&r.processo?esc(r.processo):''}" aria-label="Número do processo de habite-se">
+      <input class="o" id="ro" maxlength="300" placeholder="Observação (opcional)" value="${r&&r.obs?esc(r.obs):''}" aria-label="Observação"></form>
+      ${can?`<div class="row"><button class="btn del" id="rdel">Remover registro</button></div>`:''}
+      <details id="rh"><summary>Histórico do lote</summary><div class="hist">carregando…</div></details>`}
+  function wire(o){
+    const b=$('#rlog'); if(b)b.onclick=()=>login();
+    const f=$('#rf'); if(f)f.onsubmit=async e=>{e.preventDefault();const bt=f.querySelector('button');bt.disabled=true;
+      const {data,error}=await sb.rpc('registrar',{p_loteamento:LOT.id,p_quadra:o.q,p_lote:o.l,p_numero:$('#rn').value,p_processo:$('#rp').value.trim(),p_obs:$('#ro').value||null});
+      bt.disabled=false; if(error){msg('Não gravou: '+error.message);return}
+      REG.set(K(o),data); refresh(); msg(`Quadra ${o.q}, lote ${o.l}: nº ${data.numero} registrado.`)};
+    const d=$('#rdel'); if(d)d.onclick=async()=>{if(!confirm('Remover o número registrado deste lote?'))return;
+      const {error}=await sb.rpc('remover',{p_id:REG.get(K(o)).id}); if(error){msg('Não removeu: '+error.message);return}
+      REG.delete(K(o)); if(EXIST.has(K(o)))REG.set(K(o),EXIST.get(K(o))); refresh(); msg('Registro removido.')};
+    const h=$('#rh'); if(h)h.ontoggle=async()=>{if(!h.open)return;
+      const {data,error}=await sb.from('registros').select('*').eq('loteamento',LOT.id).eq('quadra',o.q).eq('lote',o.l).order('criado_em',{ascending:false});
+      const box=h.querySelector('.hist'); if(error){box.textContent=error.message;return}
+      box.innerHTML=data.length?`<table>${data.map(r=>`<tr><td>nº ${esc(r.numero)}, ${esc(r.fiscal)}, ${dt(r.criado_em)}${r.processo?`, habite-se ${esc(r.processo)}`:''}${r.ativo?'':` <i>(substituído/removido por ${esc(r.removido_por||'')} em ${r.removido_em?dt(r.removido_em):''})</i>`}${r.obs?`<br>${esc(r.obs)}`:''}</td></tr>`).join('')}</table>`:'Sem registros.'};
+  }
+  function count(){$("#cnt").textContent=(sb||REG.size)?`(${REG.size} de ${lots.length})`:''}
+  function refresh(){style();drawLabels();count();if(sel>=0)select(lots[sel])}
+  async function loadReg(){if(!sb)return;
+    const tbl=fiscal?'registros':'registros_publicos', m=new Map(); let from=0;
+    for(;;){let qy=sb.from(tbl).select('*').eq('loteamento',LOT.id).order('quadra').range(from,from+999); if(fiscal)qy=qy.eq('ativo',true);
+      const {data,error}=await qy; if(error){msg('Erro ao ler registros: '+error.message);return}
+      for(const r of data)m.set(r.quadra+'|'+r.lote,r); if(data.length<1000)break; from+=1000}
+    REG.clear(); for(const [k,v] of EXIST)REG.set(k,v); for(const [k,v] of m)REG.set(k,v); refresh()}
+  async function setUser(u){user=u||null; fiscal=null;
+    if(user){const {data}=await sb.from('fiscais').select('*').eq('user_id',user.id).maybeSingle(); fiscal=data||null}
+    const a=$('#acc'); a.hidden=false; a.textContent=user?(fiscal?fiscal.nome:user.email):'Entrar';
+    await loadReg()}
+  function login(){$('#lerr').textContent='';$('#dlg').showModal();$('#le').focus()}
+  $('#lcan').onclick=()=>$('#dlg').close(); $('#acan').onclick=()=>$('#dacc').close();
+  $('#lf').onsubmit=async e=>{e.preventDefault();$('#lerr').textContent='Entrando…';
+    const {data,error}=await sb.auth.signInWithPassword({email:$('#le').value.trim(),password:$('#lpw').value});
+    if(error){$('#lerr').textContent=error.message==='Invalid login credentials'?'E-mail ou senha incorretos.':error.message;return}
+    $('#dlg').close(); $('#lpw').value=''; await setUser(data.user); msg(fiscal?`Olá, ${fiscal.nome}. Toque no lote para registrar.`:'Login feito, mas seu usuário ainda não foi liberado.')};
+  $('#acc').onclick=()=>{if(!user){login();return}$('#aname').textContent=fiscal?fiscal.nome:'Usuário sem liberação';$('#amail').textContent=user.email;$('#csv').hidden=!fiscal;$('#dacc').showModal()};
+  $('#out').onclick=async()=>{await sb.auth.signOut();$('#dacc').close();await setUser(null);msg('Sessão encerrada.')};
+  $('#csv').onclick=()=>{const head=['loteamento','quadra','lote','numero_registrado','numero_sugerido','via','fiscal','data','processo_habite_se','observacao'];
+    const idx=new Map(lots.map(o=>[K(o),o])), q=s=>`"${String(s??'').replace(/"/g,'""')}"`;
+    const linhas=[...REG.values()].sort((a,b)=>(a.quadra+a.lote).localeCompare(b.quadra+b.lote,'pt',{numeric:true})).map(r=>{const o=idx.get(r.quadra+'|'+r.lote);
+      return [LOT.nome,r.quadra,r.lote,r.numero,o?numOf(o):'',o?o.rua:'',r.existente?'cadastro inicial':r.fiscal,dt(r.criado_em),r.processo||'',r.obs].map(q).join(';')});
+    const blob=new Blob(['﻿'+[head.join(';'),...linhas].join('\r\n')],{type:'text/csv;charset=utf-8'});
+    const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`numeracao_${LOT.id}_${new Date().toISOString().slice(0,10)}.csv`;a.click()};
+  if(sb){
+    sb.auth.getSession().then(({data})=>setUser(data.session?data.session.user:null));
+    sb.auth.onAuthStateChange((ev,s)=>{if(ev==='TOKEN_REFRESHED'||ev==='INITIAL_SESSION')return;if(ev==='SIGNED_OUT')setTimeout(()=>setUser(null))});
+    let tmr; sb.channel('reg-'+LOT.id).on('postgres_changes',{event:'*',schema:'public',table:'registros',filter:'loteamento=eq.'+LOT.id},()=>{clearTimeout(tmr);tmr=setTimeout(loadReg,800)}).subscribe();
+    document.addEventListener('visibilitychange',()=>{if(!document.hidden)loadReg()});
+  } else {style();drawLabels();count()}
+  // busca
+  const q=$('#q'), sug=$('#sug');
+  function search(){
+    const s=norm(q.value); sug.innerHTML=''; if(!s){sug.style.display='none';return}
+    const m=s.match(/^([A-Z0-9]+)\s+(\d+)$/)||s.match(/^([A-Z]+\d*)(\d+)?$/)||s.match(/^([A-Z0-9]+)()$/), out=[];
+    if(m){const Q=m[1],n=m[2];
+      if(n){const k=byKey.get(norm(Q+' '+n.padStart(2,'0')))||byKey.get(norm(Q+' '+n));if(k)out.push(['lot',k])}
+      for(const x of quadras){if(out.length>6)break;if(x.startsWith(Q))out.push(['q',x])}}
+    if(!out.length){sug.innerHTML=`<button disabled>Nada encontrado. Use o formato quadra e lote, ex.: ${esc(lots[0].q)} ${esc(lots[0].l)}</button>`;sug.style.display='block';return}
+    sug.innerHTML=out.map(([t,x],i)=>t==='lot'?`<button data-i="${i}">Quadra ${esc(x.q)}, lote ${esc(x.l)}</button>`:`<button data-i="${i}">Quadra ${esc(x)}</button>`).join('');
+    sug.style.display='block';
+    sug.querySelectorAll('button[data-i]').forEach(b=>b.onclick=()=>{const [t,x]=out[+b.dataset.i];sug.style.display='none';q.blur();
+      if(t==='lot')select(x,true);else{const g=L.latLngBounds(lots.filter(o=>o.q===x).map(o=>[o.cx,o.cy]));map.flyToBounds(g,{padding:[40,40],maxZoom:18,duration:.6})}});
+  }
+  q.addEventListener('input',search);
+  q.addEventListener('keydown',e=>{if(e.key==='Enter'){const b=sug.querySelector('button[data-i]');if(b)b.click()}});
+  document.addEventListener('click',e=>{if(!e.target.closest('.sbox'))sug.style.display='none'});
+  // GPS
+  function inside(p,pts){let c=false;for(let i=0,j=pts.length-1;i<pts.length;j=i++){const [ai,bi]=pts[i],[aj,bj]=pts[j];if(((bi>p[1])!==(bj>p[1]))&&(p[0]<(aj-ai)*(p[1]-bi)/(bj-bi)+ai))c=!c}return c}
+  $('#gps').onclick=()=>{
+    if(!navigator.geolocation){msg('Este navegador não fornece a localização.');return}
+    msg('Buscando sua posição…',8000);
+    navigator.geolocation.getCurrentPosition(pos=>{
+      const p=[pos.coords.latitude,pos.coords.longitude];
+      if(me)map.removeLayer(me); me=L.circleMarker(p,{radius:8,color:'#fff',weight:3,fillColor:'#1a73e8',fillOpacity:1}).addTo(map);
+      const o=lots.find(o=>p[0]>=o.bb[0]&&p[0]<=o.bb[1]&&p[1]>=o.bb[2]&&p[1]<=o.bb[3]&&inside(p,o.pts));
+      if(o){msg(`Você está no lote ${o.l} da quadra ${o.q} (precisão ${Math.round(pos.coords.accuracy)} m).`);select(o,true)}
+      else{map.flyTo(p,18,{duration:.6});msg(`Posição fora de lote (precisão ${Math.round(pos.coords.accuracy)} m). Toque no lote em frente.`)}
+    },err=>{msg(err.code===1?'Localização bloqueada. Use a busca por quadra e lote.':'Não foi possível obter a posição.');},{enableHighAccuracy:true,timeout:15000,maximumAge:5000});
+  };
+}).catch(e=>{$('#load').textContent='Não foi possível carregar os lotes.';console.error(e)});
+}
+</script>
+</body>
+</html>
